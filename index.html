@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BrainRobot AI - Lokal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .chat-box { height: calc(100vh - 160px); overflow-y: auto; scroll-behavior: smooth; }
+        #sidebar { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .user-msg { border-bottom-right-radius: 2px; }
+        .ai-msg { border-bottom-left-radius: 2px; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white font-sans overflow-hidden">
+
+    <div id="sidebar" class="fixed left-0 top-0 h-full w-72 bg-black z-50 p-5 transform -translate-x-full border-r border-gray-800 flex flex-col shadow-2xl">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-xl font-bold text-blue-400 italic">BRAIN ROBOT</h2>
+            <button onclick="toggleSidebar()" class="text-gray-500 text-3xl">&times;</button>
+        </div>
+        
+        <button onclick="newChat()" class="w-full bg-blue-600 hover:bg-blue-500 rounded-lg py-3 mb-6 font-bold transition shadow-lg">+ Obrolan Baru</button>
+
+        <div class="text-xs text-gray-500 mb-2 uppercase font-semibold tracking-widest">Riwayat Lokal</div>
+        <div id="history-list" class="flex-1 overflow-y-auto space-y-2 pr-2">
+            </div>
+
+        <button onclick="clearAllHistory()" class="mt-4 text-xs text-red-500 hover:text-red-400 transition underline">Hapus Semua Riwayat</button>
+    </div>
+
+    <div class="h-screen flex flex-col">
+        <header class="p-4 bg-gray-900 border-b border-gray-800 flex items-center justify-between">
+            <div class="flex items-center">
+                <button onclick="toggleSidebar()" class="p-2 mr-4 bg-gray-800 rounded-lg">
+                    <div class="w-6 h-0.5 bg-blue-400 mb-1.5"></div>
+                    <div class="w-6 h-0.5 bg-blue-400 mb-1.5"></div>
+                    <div class="w-6 h-0.5 bg-blue-400"></div>
+                </button>
+                <span class="font-bold text-lg tracking-tighter">🤖 BRAIN<span class="text-blue-500">ROBOT</span></span>
+            </div>
+        </header>
+
+        <div id="chat-container" class="chat-box p-4 md:px-20 lg:px-60 flex flex-col gap-6 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-gray-800 to-gray-950">
+            <div id="welcome-screen" class="text-center mt-20 text-gray-500">
+                <p class="text-5xl mb-4 animate-bounce">🤖</p>
+                <h3 class="text-xl font-bold text-gray-300">Ada yang bisa saya bantu?</h3>
+                <p class="text-sm">Riwayat obrolan Anda tersimpan secara otomatis di browser ini.</p>
+            </div>
+        </div>
+
+        <div class="p-4 bg-gray-900 border-t border-gray-800">
+            <div class="max-w-4xl mx-auto flex gap-3">
+                <input type="text" id="user-input" onkeydown="if(event.key==='Enter') sendMessage()" placeholder="Tanya sesuatu..." class="flex-1 bg-gray-800 border border-gray-700 p-4 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all">
+                <button onclick="sendMessage()" class="bg-blue-600 px-6 rounded-2xl hover:bg-blue-500 transition shadow-lg">Kirim</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GROQ_API_KEY = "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"; 
+        let chatHistory = JSON.parse(localStorage.getItem('brainrobot_history')) || [];
+
+        // Load history saat pertama kali buka
+        window.onload = renderHistoryList;
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('-translate-x-full');
+        }
+
+        function newChat() {
+            document.getElementById('chat-container').innerHTML = '';
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            if(window.innerWidth < 768) toggleSidebar();
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('user-input');
+            const text = input.value.trim();
+            if(!text) return;
+
+            document.getElementById('welcome-screen')?.classList.add('hidden');
+            appendMessage("Anda", text, "bg-blue-700 self-end user-msg");
+            input.value = '';
+
+            try {
+                const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: "POST",
+                    headers: { "Authorization": `Bearer ${GROQ_API_KEY}`, "Content-Type": "application/json" },
+                    body: JSON.stringify({ model: "llama-3.3-70b-versatile", messages: [{role: "user", content: text}] })
+                });
+                const data = await res.json();
+                const reply = data.choices[0].message.content;
+                
+                appendMessage("BrainRobot", reply, "bg-gray-800 self-start ai-msg border border-gray-700");
+                saveHistory(text, reply);
+            } catch(e) {
+                appendMessage("System", "Error: Cek koneksi atau API Key!", "bg-red-900 self-center");
+            }
+        }
+
+        function appendMessage(sender, text, style) {
+            const container = document.getElementById('chat-container');
+            const div = document.createElement('div');
+            div.className = `p-4 rounded-2xl max-w-[85%] shadow-md animate-fade-in ${style}`;
+            div.innerHTML = `<span class="text-[10px] font-bold block mb-1 opacity-50 uppercase tracking-tighter">${sender}</span><div class="text-sm leading-relaxed">${text}</div>`;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function saveHistory(q, a) {
+            const newEntry = { id: Date.now(), question: q, answer: a };
+            chatHistory.unshift(newEntry); // Tambah ke paling atas
+            localStorage.setItem('brainrobot_history', JSON.stringify(chatHistory));
+            renderHistoryList();
+        }
+
+        function renderHistoryList() {
+            const list = document.getElementById('history-list');
+            list.innerHTML = '';
+            chatHistory.forEach(item => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left p-3 text-sm text-gray-400 hover:bg-gray-800 hover:text-white rounded-xl truncate transition border-b border-gray-800/30";
+                btn.innerText = item.question;
+                btn.onclick = () => {
+                    loadSpecificChat(item);
+                    toggleSidebar();
+                };
+                list.appendChild(btn);
+            });
+        }
+
+        function loadSpecificChat(item) {
+            const container = document.getElementById('chat-container');
+            container.innerHTML = '';
+            document.getElementById('welcome-screen')?.classList.add('hidden');
+            appendMessage("Anda", item.question, "bg-blue-700 self-end user-msg");
+            appendMessage("BrainRobot", item.answer, "bg-gray-800 self-start ai-msg border border-gray-700");
+        }
+
+        function clearAllHistory() {
+            if(confirm("Hapus semua riwayat obrolan?")) {
+                localStorage.removeItem('brainrobot_history');
+                chatHistory = [];
+                renderHistoryList();
+                newChat();
+            }
+        }
+    </script>
+</body>
+</html>
